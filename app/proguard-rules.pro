@@ -1,0 +1,1 @@
+# MyKaraoke ProGuard rules
