@@ -6,6 +6,9 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.content.pm.ActivityInfo
+import android.graphics.LinearGradient
+import android.graphics.Shader
 import android.view.Gravity
 import android.view.View
 import android.widget.*
@@ -15,11 +18,13 @@ import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
-    private val bg = Color.rgb(10, 15, 19)
-    private val panel = Color.rgb(22, 31, 36)
-    private val mint = Color.rgb(0, 235, 190)
-    private val white = Color.WHITE
-    private val muted = Color.rgb(155, 170, 175)
+    private val bg = Color.rgb(8, 15, 32)
+    private val panel = Color.rgb(17, 29, 53)
+    private val mint = Color.rgb(53, 213, 255)
+    private val blue = Color.rgb(57, 139, 255)
+    private val violet = Color.rgb(139, 92, 246)
+    private val white = Color.rgb(232, 240, 255)
+    private val muted = Color.rgb(145, 164, 195)
 
     private var player: MediaPlayer? = null
     private var songName = "No song selected"
@@ -103,6 +108,8 @@ class MainActivity : AppCompatActivity() {
         content.addView(songTitle)
         content.addView(space(18))
 
+        content.addView(button("♫  Open Karaoke Player") { showKaraokePlayer() })
+        content.addView(space(10))
         content.addView(button("＋  Choose MP3") {
             audioPicker.launch(arrayOf("audio/*"))
         })
@@ -159,6 +166,8 @@ class MainActivity : AppCompatActivity() {
         content.addView(space(10))
 
         content.addView(button("✏️  Create LRC") { showEditor() })
+        content.addView(space(10))
+        content.addView(button("⏻  Exit App") { confirmExit() })
         content.addView(space(18))
         content.addView(label(
             "Select an audio file and load or create synced lyrics.",
@@ -168,6 +177,75 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(content)
         root.addView(scroll)
         setContentView(root)
+    }
+
+
+    private fun showKaraokePlayer() {
+        if (player == null) {
+            toast("Choose an MP3 first")
+            audioPicker.launch(arrayOf("audio/*"))
+            return
+        }
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+        root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(24), dp(12), dp(24), dp(12))
+            setBackgroundColor(bg)
+        }
+        val top = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        top.addView(button("← Back") {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            buildHome()
+        }, LinearLayout.LayoutParams(dp(110), dp(46)))
+        top.addView(label("  MYKARAOKE • LIVE LYRICS", 17, mint, true))
+        root.addView(top)
+        root.addView(label(songName, 13, muted))
+        val lyricScroll = ScrollView(this)
+        lyricDisplay = TextView(this).apply {
+            text = "♪"; textSize = 34f; gravity = Gravity.CENTER
+            setTextColor(white); setPadding(dp(20), dp(20), dp(20), dp(20))
+        }
+        lyricScroll.addView(lyricDisplay)
+        root.addView(lyricScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        seekBar = SeekBar(this).apply {
+            max = player?.duration?.coerceAtLeast(1) ?: 1
+            progressTintList = android.content.res.ColorStateList.valueOf(mint)
+            thumbTintList = android.content.res.ColorStateList.valueOf(blue)
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onStartTrackingTouch(s: SeekBar?) { userSeeking = true }
+                override fun onStopTrackingTouch(s: SeekBar?) {
+                    player?.seekTo(s?.progress ?: 0); userSeeking = false
+                }
+                override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) {}
+            })
+        }
+        root.addView(seekBar)
+        val controls = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL }
+        currentTime = label("00:00", 12, muted)
+        durationText = label(formatTime(player?.duration?.toLong() ?: 0L), 12, muted)
+        controls.addView(currentTime)
+        controls.addView(button("▶ / Ⅱ") { togglePlayback() },
+            LinearLayout.LayoutParams(0, dp(48), 1f))
+        controls.addView(durationText)
+        root.addView(controls)
+        setContentView(root)
+        updateCurrentLyric(player?.currentPosition?.toLong() ?: 0L)
+    }
+
+    private fun confirmExit() {
+        androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("Exit MyKaraoke?")
+            .setMessage("Are you sure you want to close the app?")
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Exit") { _, _ -> finish() }
+            .show()
+    }
+
+    override fun onBackPressed() {
+        if (requestedOrientation == ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE) {
+            requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            buildHome()
+        } else confirmExit()
     }
 
     private fun openSong(uri: Uri) {
@@ -398,7 +476,11 @@ class MainActivity : AppCompatActivity() {
 
     private fun updateCurrentLyric(position: Long) {
         if (!::lyricDisplay.isInitialized || lyrics.isEmpty()) return
-        lyricDisplay.text = lyrics.lastOrNull { it.timeMs <= position }?.text ?: "♪"
+        val line = lyrics.lastOrNull { it.timeMs <= position }?.text ?: "♪"
+        lyricDisplay.text = line
+        lyricDisplay.paint.shader = LinearGradient(0f, 0f,
+            lyricDisplay.paint.measureText(line).coerceAtLeast(1f), 0f,
+            intArrayOf(blue, mint, violet), null, Shader.TileMode.CLAMP)
     }
 
     private fun formatTime(ms: Long): String {
@@ -439,7 +521,7 @@ class MainActivity : AppCompatActivity() {
             text = textValue
             textSize = 14f
             setTextColor(bg)
-            setBackgroundColor(mint)
+            setBackgroundColor(blue)
             isAllCaps = false
             setPadding(dp(12), dp(8), dp(12), dp(8))
             setOnClickListener { action() }
