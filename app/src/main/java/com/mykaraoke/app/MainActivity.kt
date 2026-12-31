@@ -1,5 +1,7 @@
 package com.mykaraoke.app
 
+import com.mykaraoke.app.ig.showInstagramKtv
+
 import android.graphics.Color
 import android.media.MediaPlayer
 import android.net.Uri
@@ -109,6 +111,8 @@ class MainActivity : AppCompatActivity() {
         content.addView(space(18))
 
         content.addView(button("♫  Open Karaoke Player") { showKaraokePlayer() })
+        content.addView(space(10))
+        content.addView(button("📱 Instagram Style") { showInstagramKtv() })
         content.addView(space(10))
         content.addView(button("＋  Choose MP3") {
             audioPicker.launch(arrayOf("audio/*"))
