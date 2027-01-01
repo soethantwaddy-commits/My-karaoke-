@@ -29,7 +29,6 @@ class MediaController(context: Context) {
     }
 
     fun load(uri: Uri) {
-        stop()
         release()
         val next = MediaPlayer()
         player = next
@@ -49,8 +48,7 @@ class MediaController(context: Context) {
             }
             next.prepareAsync()
         } catch (error: Exception) {
-            player?.release()
-            player = null
+            release()
             onError?.invoke(error.message ?: "Unable to load audio")
         }
     }
@@ -94,7 +92,12 @@ class MediaController(context: Context) {
 
     fun release() {
         handler.removeCallbacks(ticker)
-        player?.runCatching { reset(); release() }
+        player?.let { old ->
+            runCatching {
+                old.reset()
+                old.release()
+            }
+        }
         player = null
         prepared = false
     }
