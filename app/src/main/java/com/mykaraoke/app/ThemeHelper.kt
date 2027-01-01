@@ -54,11 +54,8 @@ object ThemeHelper {
         includeFontPadding = true
     }
 
-    fun btn(
-        context: Context,
-        label: String,
-        onClick: (View) -> Unit
-    ): Button = makeButton(context, label, Mint, Dark, onClick)
+    fun btn(context: Context, label: String, onClick: (View) -> Unit): Button =
+        makeButton(context, label, Mint, Dark, onClick)
 
     fun negativeBtn(
         context: Context,
@@ -69,7 +66,7 @@ object ThemeHelper {
     private fun makeButton(
         context: Context,
         label: String,
-        background: Int,
+        bgColor: Int,
         foreground: Int,
         onClick: (View) -> Unit,
         outlined: Boolean = false
@@ -79,11 +76,11 @@ object ThemeHelper {
         setTextColor(foreground)
         isAllCaps = false
         gravity = Gravity.CENTER
-        background = GradientDrawable().apply {
+        setBackground(GradientDrawable().apply {
             cornerRadius = dp(context, 12f).toFloat()
-            setColor(background)
+            setColor(bgColor)
             if (outlined) setStroke(dp(context, 1.5f), Gray)
-        }
+        })
         setPadding(dp(context, 14f), dp(context, 10f),
             dp(context, 14f), dp(context, 10f))
         stateListAnimator = null
