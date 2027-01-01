@@ -1,144 +1,235 @@
 package com.mykaraoke.app
 
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.os.Handler
+import android.os.Looper
 import android.view.Gravity
 import android.view.View
-import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
-import android.widget.ScrollView
+import android.widget.PopupMenu
 import android.widget.SeekBar
 import android.widget.TextView
 
 class PlayerScreen(private val activity: MainActivity) {
-    private val lyricViews = mutableListOf<TextView>()
-    private var lyrics: List<LyricLine> = emptyList()
-    private var activeIndex = -1
+    private val handler = Handler(Looper.getMainLooper())
+    private lateinit var root: FrameLayout
+    private lateinit var overlay: LinearLayout
+    private lateinit var seek: SeekBar
+    private lateinit var elapsed: TextView
+    private lateinit var total: TextView
+    private lateinit var playButton: TextView
+    private lateinit var lockHint: TextView
+    private lateinit var modeButton: TextView
     private var seeking = false
-    private lateinit var seekBar: SeekBar
-    private lateinit var timeLabel: TextView
-    private lateinit var playButton: Button
-    private lateinit var lyricScroll: ScrollView
-    private var karaokeMode = false
+    private var locked = false
+    private var karaoke = false
+    private var speed = 1f
+    private var controlsVisible = true
+    private var media: MediaController? = null
+    private val hideTask = Runnable { setControlsVisible(false) }
 
-    fun showPlayer(
-        title: String,
-        artist: String,
-        lines: List<LyricLine>,
-        media: MediaController,
-        onBack: () -> Unit,
-        onPrevious: () -> Unit,
-        onNext: () -> Unit
-    ): View {
-        lyrics = lines
-        lyricViews.clear()
-        activeIndex = -1
-        val root = ThemeHelper.root(activity)
-        root.addView(ThemeHelper.text(activity, title, 22f, ThemeHelper.Mint, true),
-            ThemeHelper.params())
-        root.addView(ThemeHelper.text(activity, artist, 14f, ThemeHelper.Gray),
-            ThemeHelper.params())
-
-        lyricScroll = ScrollView(activity).apply {
-            isFillViewport = true
-            overScrollMode = View.OVER_SCROLL_NEVER
-        }
-        val lyricColumn = LinearLayout(activity).apply {
+    fun showPlayer(song: SongItem, controller: MediaController,
+                   onBack: () -> Unit, onPrevious: () -> Unit, onNext: () -> Unit,
+                   onMusic: () -> Unit): View {
+        media = controller
+        root = FrameLayout(activity).apply { setBackgroundColor(Color.BLACK) }
+        val center = LinearLayout(activity).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setPadding(0, dp(20), 0, dp(20))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(24, 28, 32), Color.BLACK, Color.rgb(10, 15, 18)))
         }
-        if (lines.isEmpty()) {
-            lyricColumn.addView(ThemeHelper.text(activity,
-                "Load an LRC file to see synced lyrics.", 16f, ThemeHelper.Gray))
-        } else {
-            lines.forEach { line ->
-                val view = ThemeHelper.text(activity, line.text, 20f,
-                    ThemeHelper.Gray, true)
-                view.setPadding(dp(8), dp(12), dp(8), dp(12))
-                lyricViews.add(view)
-                lyricColumn.addView(view, ThemeHelper.params())
-            }
+        center.addView(TextView(activity).apply {
+            text = "♫"; textSize = 92f; setTextColor(ThemeHelper.Mint); gravity = Gravity.CENTER
+        }, LinearLayout.LayoutParams(-1, 0, 1f))
+        center.addView(ThemeHelper.text(activity, song.title, 23f, ThemeHelper.White, true).apply {
+            gravity = Gravity.CENTER
+        })
+        center.addView(ThemeHelper.text(activity, song.artist, 15f, ThemeHelper.Gray).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, dp(22))
+        })
+        val toolbar = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(dp(8), dp(8), dp(8), dp(8))
         }
-        lyricScroll.addView(lyricColumn)
-        root.addView(lyricScroll, ThemeHelper.params(
-            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
-        ))
+        toolbar.addView(tool("1X") {
+            speed = if (speed >= 1.5f) 1f else speed + 0.25f
+            controller.setSpeed(speed); it.text = "${speed}X"; reveal()
+        })
+        toolbar.addView(tool("▣") { toast("Screenshot is unavailable in this audio-only player.") })
+        toolbar.addView(tool("♫") { toast("Audio output is managed by Android.") })
+        toolbar.addView(tool("↻") {
+            activity.requestedOrientation =
+                if (activity.requestedOrientation == android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE)
+                    android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE
+                else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_REVERSE_LANDSCAPE
+            reveal()
+        })
+        modeButton = tool("Original") {
+            karaoke = !karaoke
+            controller.setKaraokeMode(karaoke)
+            modeButton.text = if (karaoke) "Karaoke" else "Original"
+            reveal()
+        }
+        toolbar.addView(modeButton)
+        center.addView(toolbar)
+        root.addView(center, FrameLayout.LayoutParams(-1, -1))
 
-        timeLabel = ThemeHelper.text(activity, "00:00 / 00:00", 12f)
-        root.addView(timeLabel, ThemeHelper.params())
-        seekBar = SeekBar(activity)
-        root.addView(seekBar, ThemeHelper.params())
-        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-            override fun onProgressChanged(bar: SeekBar?, value: Int, fromUser: Boolean) {}
-            override fun onStartTrackingTouch(bar: SeekBar?) { seeking = true }
+        overlay = LinearLayout(activity).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(8), dp(14), dp(12))
+            setBackgroundColor(0x99000000.toInt())
+        }
+        val top = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        top.addView(tool("←") { onBack() })
+        top.addView(ThemeHelper.text(activity, song.title, 16f, ThemeHelper.White, true).apply {
+            maxLines = 1
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setPadding(dp(8), 0, dp(4), 0)
+        }, LinearLayout.LayoutParams(0, dp(46), 1f))
+        top.addView(tool("Cast") { toast("Casting is not configured for this audio player.") })
+        top.addView(tool("♫") { onMusic() })
+        top.addView(tool("EQ") {
+            karaoke = !karaoke
+            controller.setKaraokeMode(karaoke)
+            modeButton.text = if (karaoke) "Karaoke" else "Original"
+            reveal()
+        })
+        top.addView(tool("HW+") { toast("Hardware decoder controls are not available for audio playback.") })
+        top.addView(tool("⋮") { showMore(it, controller) })
+        overlay.addView(top)
+        overlay.addView(View(activity), LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val times = LinearLayout(activity).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+        }
+        elapsed = ThemeHelper.text(activity, "00:00", 12f, ThemeHelper.White)
+        total = ThemeHelper.text(activity, "00:00", 12f, ThemeHelper.White)
+        times.addView(elapsed)
+        seek = SeekBar(activity)
+        times.addView(seek, LinearLayout.LayoutParams(0, dp(36), 1f))
+        times.addView(total)
+        seek.progressTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.Mint)
+        seek.thumbTintList = android.content.res.ColorStateList.valueOf(ThemeHelper.Mint)
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (fromUser) elapsed.text = format(progress)
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) { seeking = true; reveal() }
             override fun onStopTrackingTouch(bar: SeekBar?) {
-                media.seekTo(bar?.progress ?: 0)
-                seeking = false
+                controller.seekTo(bar?.progress ?: 0); seeking = false; reveal()
             }
         })
+        overlay.addView(times)
 
         val controls = LinearLayout(activity).apply {
-            gravity = Gravity.CENTER
-            orientation = LinearLayout.HORIZONTAL
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER
+            setPadding(0, dp(8), 0, 0)
         }
-        controls.addView(ThemeHelper.negativeBtn(activity, "Prev") { onPrevious() })
-        playButton = ThemeHelper.btn(activity, "Play") {
-            if (media.isPlaying()) media.pause() else media.play()
-            refreshPlay(media)
-        }
+        controls.addView(tool("🔒") { locked = !locked; if (locked) setControlsVisible(false) else reveal() })
+        controls.addView(tool("⏮") { onPrevious(); reveal() })
+        playButton = tool("▶") {
+            if (controller.isPlaying()) controller.pause() else controller.play()
+            refreshPlay(controller); reveal()
+        }.apply { textSize = 27f }
         controls.addView(playButton)
-        controls.addView(ThemeHelper.negativeBtn(activity, "Next") { onNext() })
-        root.addView(controls, ThemeHelper.params())
+        controls.addView(tool("⏭") { onNext(); reveal() })
+        controls.addView(tool("⛶") { toggleFullscreen(); reveal() })
+        overlay.addView(controls)
+        root.addView(overlay, FrameLayout.LayoutParams(-1, -2, Gravity.TOP or Gravity.BOTTOM))
 
-        val bottom = LinearLayout(activity).apply {
-            gravity = Gravity.CENTER
-            orientation = LinearLayout.HORIZONTAL
+        lockHint = ThemeHelper.text(activity, "🔒  Touch to unlock", 14f, ThemeHelper.White, true).apply {
+            gravity = Gravity.CENTER; visibility = View.GONE
+            setOnClickListener { locked = false; reveal() }
         }
-        val modeButton = ThemeHelper.negativeBtn(activity, "Original") { view ->
-            karaokeMode = !karaokeMode
-            (view as Button).text = if (karaokeMode) "Karaoke" else "Original"
+        root.addView(lockHint, FrameLayout.LayoutParams(-1, dp(54), Gravity.BOTTOM))
+        root.setOnClickListener {
+            if (locked) { locked = false; reveal() }
+            else if (!controlsVisible) reveal() else scheduleHide()
         }
-        bottom.addView(modeButton)
-        bottom.addView(ThemeHelper.negativeBtn(activity, "Back") { onBack() })
-        root.addView(bottom, ThemeHelper.params())
-        updatePosition(media.currentPosition(), media.duration())
-        refreshPlay(media)
+        reveal()
         return root
     }
 
-    fun updatePosition(positionMs: Int, durationMs: Int) {
-        if (!::seekBar.isInitialized) return
+    fun updatePosition(position: Int, duration: Int) {
+        if (!::seek.isInitialized) return
         if (!seeking) {
-            seekBar.max = durationMs.coerceAtLeast(0)
-            seekBar.progress = positionMs.coerceIn(0, seekBar.max)
+            seek.max = duration.coerceAtLeast(0)
+            seek.progress = position.coerceIn(0, seek.max)
         }
-        timeLabel.text = "${formatTime(positionMs)} / ${formatTime(durationMs)}"
-        val next = lyrics.indexOfLast { it.timeMs <= positionMs.toLong() }
-        if (next != activeIndex) {
-            if (activeIndex in lyricViews.indices) {
-                lyricViews[activeIndex].setTextColor(ThemeHelper.Gray)
+        elapsed.text = format(position)
+        total.text = format(duration)
+    }
+
+    fun refreshPlay(controller: MediaController) {
+        if (::playButton.isInitialized) playButton.text = if (controller.isPlaying()) "Ⅱ" else "▶"
+    }
+
+    fun onPlaybackChanged(playing: Boolean) {
+        if (playing) scheduleHide() else reveal()
+    }
+
+    private fun tool(label: String, action: (TextView) -> Unit): TextView =
+        TextView(activity).apply {
+            text = label; textSize = 14f; setTextColor(ThemeHelper.White)
+            gravity = Gravity.CENTER
+            setPadding(dp(9), dp(10), dp(9), dp(10))
+            setOnClickListener { action(this) }
+        }
+
+    private fun showMore(anchor: View, controller: MediaController) {
+        PopupMenu(activity, anchor).apply {
+            menu.add("Playback speed").setOnMenuItemClickListener {
+                speed = if (speed >= 1.5f) 1f else speed + 0.25f
+                controller.setSpeed(speed); reveal(); true
             }
-            activeIndex = next
-            if (activeIndex in lyricViews.indices) {
-                val current = lyricViews[activeIndex]
-                current.setTextColor(ThemeHelper.Highlight)
-                lyricScroll.post {
-                    lyricScroll.smoothScrollTo(0,
-                        (current.top - lyricScroll.height / 2).coerceAtLeast(0))
-                }
+            menu.add(if (karaoke) "Switch to Original" else "Switch to Karaoke").setOnMenuItemClickListener {
+                karaoke = !karaoke; controller.setKaraokeMode(karaoke)
+                modeButton.text = if (karaoke) "Karaoke" else "Original"
+                reveal(); true
             }
+            menu.add("Close player").setOnMenuItemClickListener {
+                activity.onBackPressedDispatcher.onBackPressed(); true
+            }
+            show()
         }
     }
 
-    fun refreshPlay(media: MediaController) {
-        if (::playButton.isInitialized) {
-            playButton.text = if (media.isPlaying()) "Pause" else "Play"
-        }
+    private fun toggleFullscreen() {
+        val decor = activity.window.decorView
+        val flags = View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+        decor.systemUiVisibility = if (decor.systemUiVisibility and View.SYSTEM_UI_FLAG_FULLSCREEN != 0) 0 else flags
     }
 
-    private fun formatTime(ms: Int): String =
-        "%02d:%02d".format(ms.coerceAtLeast(0) / 60_000,
-            (ms.coerceAtLeast(0) / 1_000) % 60)
+    private fun setControlsVisible(visible: Boolean) {
+        controlsVisible = visible
+        if (::overlay.isInitialized) overlay.visibility = if (visible && !locked) View.VISIBLE else View.GONE
+        if (::lockHint.isInitialized) lockHint.visibility = if (locked) View.VISIBLE else View.GONE
+    }
 
-    private fun dp(value: Int): Int =
-        ThemeHelper.dp(activity, value.toFloat())
+    private fun reveal() {
+        if (locked) return
+        setControlsVisible(true)
+        scheduleHide()
+    }
+
+    private fun scheduleHide() {
+        handler.removeCallbacks(hideTask)
+        if (!locked && media?.isPlaying() == true) handler.postDelayed(hideTask, 3000L)
+    }
+
+    private fun format(ms: Int): String =
+        "%02d:%02d".format(ms.coerceAtLeast(0) / 60000, (ms.coerceAtLeast(0) / 1000) % 60)
+
+    private fun toast(message: String) =
+        android.widget.Toast.makeText(activity, message, android.widget.Toast.LENGTH_SHORT).show()
+
+    private fun dp(value: Int) = ThemeHelper.dp(activity, value.toFloat())
 }

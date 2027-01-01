@@ -1,37 +1,11 @@
 package com.mykaraoke.app
 
-/**
- * Metadata and asset paths for songs bundled with the app.
- *
- * Place each MP3/LRC pair in app/src/main/assets/songs/ using the
- * exact filenames listed below.
- */
-data class SongItem(
-    val title: String,
-    val artist: String,
-    val mp3Asset: String,
-    val lrcAsset: String
-)
+data class SongItem(val title: String, val artist: String, val mp3Asset: String)
 
 object SongLibrary {
-    val songs: List<SongItem> = listOf(
-        SongItem(
-            title = "သီချင်း ၁",
-            artist = "Artist A",
-            mp3Asset = "songs/song_01.mp3",
-            lrcAsset = "songs/song_01.lrc"
-        ),
-        SongItem(
-            title = "သီချင်း ၂",
-            artist = "Artist B",
-            mp3Asset = "songs/song_02.mp3",
-            lrcAsset = "songs/song_02.lrc"
-        ),
-        SongItem(
-            title = "သီချင်း ၃",
-            artist = "Artist C",
-            mp3Asset = "songs/song_03.mp3",
-            lrcAsset = "songs/song_03.lrc"
-        )
+    val songs = listOf(
+        SongItem("သီချင်း ၁", "Artist A", "songs/song_01.mp3"),
+        SongItem("သီချင်း ၂", "Artist B", "songs/song_02.mp3"),
+        SongItem("သီချင်း ၃", "Artist C", "songs/song_03.mp3")
     )
 }

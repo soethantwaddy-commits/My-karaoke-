@@ -1,67 +1,56 @@
 package com.mykaraoke.app
 
+import android.graphics.drawable.GradientDrawable
 import android.view.Gravity
 import android.view.View
 import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
 
 class HomeScreen(private val activity: MainActivity) {
-    fun showHome(
-        onChooseMp3: () -> Unit,
-        onLoadLrc: () -> Unit,
-        onCreateLrc: () -> Unit,
-        onKtvMode: () -> Unit
-    ): View {
+    fun showHome(onSongSelected: (Int) -> Unit): View {
         val root = ThemeHelper.root(activity)
-        root.gravity = Gravity.CENTER_HORIZONTAL
-
-        val title = ThemeHelper.text(
-            activity, "MyKaraoke", 30f, ThemeHelper.Mint, true
-        )
-        root.addView(title, ThemeHelper.params(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(76)
-        ))
-
-        root.addView(
-            ThemeHelper.text(
-                activity, "Your music. Your voice. Your moment.",
-                14f, ThemeHelper.Gray
-            ),
-            ThemeHelper.params()
-        )
-
-        val spacer = View(activity)
-        root.addView(spacer, ThemeHelper.params(1, dp(36)))
-
-        addAction(root, "Choose MP3", onChooseMp3)
-        addAction(root, "Load LRC", onLoadLrc)
-        addAction(root, "Create LRC", onCreateLrc)
-        addAction(root, "KTV Mode", onKtvMode)
-
-        val footerSpace = View(activity)
-        root.addView(footerSpace, ThemeHelper.params(
-            1, 0, 1f
-        ))
-        root.addView(
-            ThemeHelper.text(activity, "MYKARAOKE • OFFLINE MUSIC", 11f,
-                ThemeHelper.Gray),
-            ThemeHelper.params()
-        )
+        root.setPadding(dp(22), dp(30), dp(22), dp(18))
+        root.addView(ThemeHelper.text(activity, "MyKaraoke", 30f, ThemeHelper.Mint, true),
+            ThemeHelper.params(-1, dp(52)))
+        root.addView(ThemeHelper.text(activity, "Your music. Your voice. Your moment.", 14f, ThemeHelper.Gray),
+            ThemeHelper.params(-1, dp(32)))
+        root.addView(ThemeHelper.text(activity, "YOUR SONGS", 12f, ThemeHelper.Gray, true).apply {
+            setPadding(0, dp(26), 0, dp(14))
+        })
+        val scroll = ScrollView(activity).apply { overScrollMode = View.OVER_SCROLL_NEVER }
+        val list = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+        SongLibrary.songs.forEachIndexed { index, song ->
+            val card = LinearLayout(activity).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(12), dp(16), dp(12))
+                background = GradientDrawable().apply {
+                    cornerRadius = dp(16).toFloat()
+                    setColor(ThemeHelper.Panel)
+                }
+                isClickable = true
+                isFocusable = true
+                setOnClickListener { onSongSelected(index) }
+            }
+            card.addView(TextView(activity).apply {
+                text = "🎵"; textSize = 26f; gravity = Gravity.CENTER
+            }, LinearLayout.LayoutParams(dp(54), dp(54)))
+            val info = LinearLayout(activity).apply { orientation = LinearLayout.VERTICAL }
+            info.addView(ThemeHelper.text(activity, song.title, 17f, ThemeHelper.White, true))
+            info.addView(ThemeHelper.text(activity, song.artist, 13f, ThemeHelper.Gray))
+            card.addView(info, ThemeHelper.params(0, -2, 1f))
+            card.addView(ThemeHelper.text(activity, "›", 28f, ThemeHelper.Gray))
+            val lp = ThemeHelper.params(-1, dp(82)).apply { bottomMargin = dp(12) }
+            list.addView(card, lp)
+        }
+        scroll.addView(list)
+        root.addView(scroll, ThemeHelper.params(-1, 0, 1f))
+        root.addView(ThemeHelper.text(activity, "MYKARAOKE  •  OFFLINE MUSIC", 11f, ThemeHelper.Gray).apply {
+            gravity = Gravity.CENTER
+        }, ThemeHelper.params(-1, dp(30)))
         return root
     }
 
-    private fun addAction(
-        root: LinearLayout,
-        label: String,
-        action: () -> Unit
-    ) {
-        val button = ThemeHelper.btn(activity, label) { action() }
-        root.addView(button, ThemeHelper.params(
-            LinearLayout.LayoutParams.MATCH_PARENT, dp(58)
-        ).apply {
-            bottomMargin = dp(14)
-        })
-    }
-
-    private fun dp(value: Int): Int =
-        ThemeHelper.dp(activity, value.toFloat())
+    private fun dp(value: Int) = ThemeHelper.dp(activity, value.toFloat())
 }

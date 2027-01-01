@@ -2,7 +2,7 @@ package com.mykaraoke.app
 
 import android.content.Context
 import android.media.MediaPlayer
-import android.net.Uri
+import android.media.audiofx.Equalizer
 import android.os.Handler
 import android.os.Looper
 
@@ -11,8 +11,10 @@ class MediaController(context: Context) {
     private val handler = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
     private var prepared = false
+    private var equalizer: Equalizer? = null
+    private var karaokeEnabled = false
 
-    var onTick: ((positionMs: Int, durationMs: Int) -> Unit)? = null
+    var onTick: ((Int, Int) -> Unit)? = null
     var onPrepared: (() -> Unit)? = null
     var onError: ((String) -> Unit)? = null
 
@@ -20,23 +22,24 @@ class MediaController(context: Context) {
         override fun run() {
             val current = player
             if (current != null && prepared) {
-                val position = runCatching { current.currentPosition }.getOrDefault(0)
-                val length = runCatching { current.duration }.getOrDefault(0)
-                onTick?.invoke(position, length)
-                handler.postDelayed(this, 100L)
+                onTick?.invoke(runCatching { current.currentPosition }.getOrDefault(0),
+                    runCatching { current.duration }.getOrDefault(0))
+                handler.postDelayed(this, 200L)
             }
         }
     }
 
-    fun load(uri: Uri) {
+    fun loadAsset(assetPath: String) {
         release()
         val next = MediaPlayer()
         player = next
         prepared = false
         try {
-            next.setDataSource(appContext, uri)
+            val afd = appContext.assets.openFd(assetPath)
+            afd.use { next.setDataSource(it.fileDescriptor, it.startOffset, it.length) }
             next.setOnPreparedListener {
                 prepared = true
+                attachEqualizer(next.audioSessionId)
                 onPrepared?.invoke()
                 emitTick()
             }
@@ -49,8 +52,39 @@ class MediaController(context: Context) {
             next.prepareAsync()
         } catch (error: Exception) {
             release()
-            onError?.invoke(error.message ?: "Unable to load audio")
+            onError?.invoke("Cannot load $assetPath. Add the MP3 to app/src/main/assets/$assetPath.")
         }
+    }
+
+    private fun attachEqualizer(sessionId: Int) {
+        runCatching {
+            equalizer?.release()
+            equalizer = Equalizer(0, sessionId).apply { enabled = true }
+            applyKaraoke()
+        }.onFailure { onError?.invoke("Equalizer is not available on this device.") }
+    }
+
+    private fun applyKaraoke() {
+        val eq = equalizer ?: return
+        runCatching {
+            val range = eq.bandLevelRange
+            val cut = (-500).coerceIn(range[0].toInt(), range[1].toInt()).toShort()
+            for (band in 0 until eq.numberOfBands.toInt()) {
+                val centerHz = eq.getCenterFreq(band.toShort()) / 1000
+                eq.setBandLevel(band.toShort(), if (karaokeEnabled && centerHz in 900..4500) cut else 0)
+            }
+            eq.enabled = true
+        }
+    }
+
+    fun setKaraokeMode(enabled: Boolean) {
+        karaokeEnabled = enabled
+        applyKaraoke()
+    }
+
+    fun setSpeed(speed: Float) {
+        runCatching { player?.let { it.playbackParams = it.playbackParams.setSpeed(speed) } }
+            .onFailure { onError?.invoke("Playback speed is not supported.") }
     }
 
     fun play() {
@@ -58,20 +92,14 @@ class MediaController(context: Context) {
         if (!prepared) return
         runCatching { if (!current.isPlaying) current.start() }
             .onFailure { onError?.invoke(it.message ?: "Playback failed") }
-        startTicker()
+        handler.removeCallbacks(ticker)
+        handler.post(ticker)
     }
 
     fun pause() {
         val current = player ?: return
         if (prepared) runCatching { if (current.isPlaying) current.pause() }
         emitTick()
-    }
-
-    fun stop() {
-        handler.removeCallbacks(ticker)
-        val current = player ?: return
-        if (prepared) runCatching { current.stop() }
-        prepared = false
     }
 
     fun isPlaying(): Boolean =
@@ -92,22 +120,12 @@ class MediaController(context: Context) {
 
     fun release() {
         handler.removeCallbacks(ticker)
-        player?.let { old ->
-            runCatching {
-                old.reset()
-                old.release()
-            }
-        }
+        runCatching { equalizer?.release() }
+        equalizer = null
+        player?.let { old -> runCatching { old.reset(); old.release() } }
         player = null
         prepared = false
     }
 
-    private fun startTicker() {
-        handler.removeCallbacks(ticker)
-        handler.post(ticker)
-    }
-
-    private fun emitTick() {
-        onTick?.invoke(currentPosition(), duration())
-    }
+    private fun emitTick() = onTick?.invoke(currentPosition(), duration())
 }
