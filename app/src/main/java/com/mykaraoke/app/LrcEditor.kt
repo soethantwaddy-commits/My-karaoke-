@@ -44,7 +44,7 @@ class LrcEditor(private val activity: MainActivity) {
 
         addButton(root, "Mark Time") {
             val position = currentPosition().coerceAtLeast(0)
-            val line = LrcParser.formatLine(position, "")
+            val line = LrcParser.formatLine(position.toLong(), "")
             val start = editor.selectionStart.coerceAtLeast(0)
             val end = editor.selectionEnd.coerceAtLeast(start)
             val before = editor.text.substring(0, start)
