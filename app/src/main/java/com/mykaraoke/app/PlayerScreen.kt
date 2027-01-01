@@ -58,10 +58,7 @@ class PlayerScreen(private val activity: MainActivity) {
                 lyricColumn.addView(view, ThemeHelper.params())
             }
         }
-        lyricScroll.addView(lyricColumn, ScrollView.LayoutParams(
-            ScrollView.LayoutParams.MATCH_PARENT,
-            ScrollView.LayoutParams.WRAP_CONTENT
-        ))
+        lyricScroll.addView(lyricColumn)
         root.addView(lyricScroll, ThemeHelper.params(
             LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
         ))
