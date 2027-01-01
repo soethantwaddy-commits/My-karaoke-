@@ -135,7 +135,9 @@ class PlayerScreen(private val activity: MainActivity) {
         controls.addView(tool("⏮") { onPrevious(); reveal() })
         playButton = tool("▶") {
             if (controller.isPlaying()) controller.pause() else controller.play()
-            refreshPlay(controller); reveal()
+            refreshPlay(controller)
+            onPlaybackChanged(controller.isPlaying())
+            reveal()
         }.apply { textSize = 27f }
         controls.addView(playButton)
         controls.addView(tool("⏭") { onNext(); reveal() })

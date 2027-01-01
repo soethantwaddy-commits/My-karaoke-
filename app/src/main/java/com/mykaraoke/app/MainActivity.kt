@@ -21,11 +21,11 @@ class MainActivity : AppCompatActivity() {
         media.onPrepared = {
             media.play()
             playerScreen?.refreshPlay(media)
+            playerScreen?.onPlaybackChanged(media.isPlaying())
         }
         media.onTick = { position, duration ->
             playerScreen?.updatePosition(position, duration)
             playerScreen?.refreshPlay(media)
-            playerScreen?.onPlaybackChanged(media.isPlaying())
         }
         media.onError = { message -> toast(message) }
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
