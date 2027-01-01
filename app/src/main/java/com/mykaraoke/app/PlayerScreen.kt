@@ -2,6 +2,7 @@ package com.mykaraoke.app
 
 import android.view.Gravity
 import android.view.View
+import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.SeekBar
@@ -14,7 +15,7 @@ class PlayerScreen(private val activity: MainActivity) {
     private var seeking = false
     private lateinit var seekBar: SeekBar
     private lateinit var timeLabel: TextView
-    private lateinit var playButton: android.widget.Button
+    private lateinit var playButton: Button
     private lateinit var lyricScroll: ScrollView
     private var karaokeMode = false
 
@@ -31,13 +32,10 @@ class PlayerScreen(private val activity: MainActivity) {
         lyricViews.clear()
         activeIndex = -1
         val root = ThemeHelper.root(activity)
-
-        val heading = ThemeHelper.text(activity, title, 22f, ThemeHelper.Mint, true)
-        root.addView(heading, ThemeHelper.params())
-        root.addView(
-            ThemeHelper.text(activity, artist, 14f, ThemeHelper.Gray),
-            ThemeHelper.params()
-        )
+        root.addView(ThemeHelper.text(activity, title, 22f, ThemeHelper.Mint, true),
+            ThemeHelper.params())
+        root.addView(ThemeHelper.text(activity, artist, 14f, ThemeHelper.Gray),
+            ThemeHelper.params())
 
         lyricScroll = ScrollView(activity).apply {
             isFillViewport = true
@@ -49,15 +47,12 @@ class PlayerScreen(private val activity: MainActivity) {
             setPadding(0, dp(20), 0, dp(20))
         }
         if (lines.isEmpty()) {
-            lyricColumn.addView(
-                ThemeHelper.text(activity, "Load an LRC file to see synced lyrics.",
-                    16f, ThemeHelper.Gray)
-            )
+            lyricColumn.addView(ThemeHelper.text(activity,
+                "Load an LRC file to see synced lyrics.", 16f, ThemeHelper.Gray))
         } else {
             lines.forEach { line ->
-                val view = ThemeHelper.text(
-                    activity, line.text, 20f, ThemeHelper.Gray, true
-                )
+                val view = ThemeHelper.text(activity, line.text, 20f,
+                    ThemeHelper.Gray, true)
                 view.setPadding(dp(8), dp(12), dp(8), dp(12))
                 lyricViews.add(view)
                 lyricColumn.addView(view, ThemeHelper.params())
@@ -101,15 +96,15 @@ class PlayerScreen(private val activity: MainActivity) {
             gravity = Gravity.CENTER
             orientation = LinearLayout.HORIZONTAL
         }
-        val modeButton = ThemeHelper.negativeBtn(activity, "Original") {
+        val modeButton = ThemeHelper.negativeBtn(activity, "Original") { view ->
             karaokeMode = !karaokeMode
-            it as android.widget.Button
-            it.text = if (karaokeMode) "Karaoke" else "Original"
+            (view as Button).text = if (karaokeMode) "Karaoke" else "Original"
         }
         bottom.addView(modeButton)
         bottom.addView(ThemeHelper.negativeBtn(activity, "Back") { onBack() })
         root.addView(bottom, ThemeHelper.params())
         updatePosition(media.currentPosition(), media.duration())
+        refreshPlay(media)
         return root
     }
 
@@ -117,7 +112,7 @@ class PlayerScreen(private val activity: MainActivity) {
         if (!::seekBar.isInitialized) return
         if (!seeking) {
             seekBar.max = durationMs.coerceAtLeast(0)
-            seekBar.progress = positionMs.coerceIn(0, seekBar.max.coerceAtLeast(0))
+            seekBar.progress = positionMs.coerceIn(0, seekBar.max)
         }
         timeLabel.text = "${formatTime(positionMs)} / ${formatTime(durationMs)}"
         val next = lyrics.indexOfLast { it.timeMs <= positionMs.toLong() }
